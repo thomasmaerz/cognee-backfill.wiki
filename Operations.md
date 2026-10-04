@@ -70,6 +70,26 @@ kill "$(cat backfill.pid)"
 
 Resume is lossless because accepted notes already exist in `var/distilled/`. `progress.json` alone is not sufficient; back up both together.
 
+## Review or reparse skipped sessions
+
+Skipped sessions are never deleted from the source and their IDs remain in:
+
+- `progress.json` — complete state machine;
+- `var/skipped.json` — title, directory, reason, and prompt version for review.
+
+Re-evaluate only skipped sessions:
+
+```bash
+python3 backfill.py --dataset knowledge_base --reparse-skipped
+```
+
+Re-distill all non-remembered sessions after a major prompt-policy change:
+
+```bash
+DISTILL_PROMPT_VERSION=work-history-v3 \
+  python3 backfill.py --dataset knowledge_base --reparse-all
+```
+
 ## Finish
 
 When every dataset item is complete:

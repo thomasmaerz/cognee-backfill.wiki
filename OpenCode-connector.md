@@ -53,15 +53,23 @@ Tool outputs are capped independently so command logs cannot consume the entire 
 
 ## Distillation contract
 
-The LLM must keep only:
+The LLM retains evidence of work, including:
 
+- tasks attempted and projects/systems touched;
+- investigations, research, findings, and artifacts;
+- implementation details and current state;
 - decisions and rationale;
 - reusable patterns and workflows;
 - gotchas and successful fixes;
 - error causes and solutions;
+- failed approaches and follow-ups;
 - project facts, exact paths, symbols, commands, and errors.
 
-Expected Markdown sections are `Summary`, `Decisions`, `Patterns & Gotchas`, `Errors & Fixes`, `Files & Symbols`, and `Project Context`; empty sections may be omitted. Exact `JUNK` is the only model-level discard signal.
+Expected Markdown sections are `What Was Worked On`, `Outcome / Current State`,
+`Decisions & Rationale`, `Findings & Learnings`, `Problems & Fixes`,
+`Files, Systems & Commands`, and `Follow-ups`; empty sections may be omitted.
+Exact `JUNK` is reserved for empty handshakes, availability checks, or sessions
+with no meaningful subject, activity, finding, artifact, or outcome.
 
 ## Known limits
 

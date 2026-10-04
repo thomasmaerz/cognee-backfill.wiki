@@ -75,8 +75,11 @@ its parent message for role information.
 
 ### Distillation result
 
-The model returns a Markdown note containing only durable information. Exact
-`JUNK` means the session is not worth storing. Accepted notes are persisted to
+The model returns a Markdown work-history note. It preserves tasks attempted,
+projects and systems touched, investigations, artifacts, implementation
+details, findings, outcomes, failures, follow-ups, decisions, and reusable
+lessons. A decision is not required for retention. Exact `JUNK` is reserved for
+empty handshakes, pings, and sessions with no meaningful activity. Accepted notes are persisted to
 `var/distilled/<source-id>.md` before the source ID becomes `distilled` in
 `progress.json`.
 
@@ -130,6 +133,11 @@ stateDiagram-v2
 
 Cognee separately tracks whether each accepted document completed graph and
 vector processing.
+
+Skipped source IDs are retained in both `progress.json` and `var/skipped.json`.
+They can be reviewed or re-evaluated at any time with `--reparse-skipped`.
+Changing `DISTILL_PROMPT_VERSION` also invalidates old non-remembered decisions
+so a revised retention policy can reprocess them automatically.
 
 ## Failure boundaries
 

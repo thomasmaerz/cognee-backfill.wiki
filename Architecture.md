@@ -40,7 +40,7 @@ flowchart LR
 
     subgraph storage[Durable memory]
         metadata[(SQLite<br/>metadata)]
-        graph[(Kuzu<br/>graph)]
+        graphStore[(Kuzu<br/>graph)]
         vectors[(LanceDB<br/>vectors)]
     end
 
@@ -49,10 +49,10 @@ flowchart LR
     adapter --> normalize
     docs --> remember
     embed --> metadata
-    embed --> graph
+    embed --> graphStore
     embed --> vectors
     metadata --> recall
-    graph --> recall
+    graphStore --> recall
     vectors --> recall
 ```
 

@@ -12,22 +12,36 @@
 
 ---
 
-`cognee-backfill` turns coding-assistant history into a compact, searchable
-Cognee knowledge graph. It is intentionally **distill-first**: raw sessions
-become durable decisions, fixes, workflows, project context, and gotchas before
-graph or vector indexing.
+Agent-memory systems capture what happens after installation, but do not ship a
+practical historical backfill path. `cognee-backfill` supplies that missing
+layer: it turns existing coding-assistant history into a compact, searchable
+Cognee knowledge graph.
+
+The pipeline is **local first** because session history is unusually sensitive.
+Raw transcripts, distillation, embeddings, graph data, and metadata can remain
+on one workstation instead of being copied into hosted AI systems with data
+practices outside the operator's control.
+
+It is also intentionally **distill-first**: raw sessions become durable
+decisions, fixes, workflows, project context, and gotchas before graph or
+vector indexing.
 
 ```mermaid
-flowchart LR
-    history[(Assistant history)]
-    connector[Read-only connector]
-    distill[Local LLM distillation]
-    notes[(Resumable notes)]
-    cognee[Cognee extraction]
-    memory[(Graph + vectors)]
-    recall[Agent recall]
+flowchart TB
+    subgraph historyRow[1. Recover the past privately]
+        direction LR
+        history[(Assistant history)] --> connector[Read-only connector]
+        connector --> distill[Local LLM distillation]
+        distill --> notes[(Resumable notes)]
+    end
 
-    history --> connector --> distill --> notes --> cognee --> memory --> recall
+    subgraph memoryRow[2. Build reusable memory]
+        direction LR
+        cognee[Cognee extraction] --> memory[(Graph + vectors)]
+        memory --> recall[Agent recall]
+    end
+
+    notes --> cognee
 ```
 
 ## Choose a guide

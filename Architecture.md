@@ -1,13 +1,15 @@
 # Architecture
 
-The system has two independently resumable phases. Phase 1 converts noisy
+The system is the historical ingestion layer missing from forward-only agent
+memory. It has two independently resumable phases. Phase 1 converts noisy
 sessions into compact Markdown knowledge. Phase 2 lets Cognee turn that
-knowledge into graph, vector, and relational representations.
+knowledge into graph, vector, and relational representations. Every component
+can run locally, so raw histories do not need to cross a cloud API boundary.
 
 ## End-to-end data flow
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph sourceLayer[Source layer]
         source[(Assistant history)]
         adapter[Source connector]

@@ -7,6 +7,7 @@ The connector has no third-party Python dependencies.
 | Variable / flag | Default | Notes |
 |---|---|---|
 | `LLM_BASE_URL` | `http://127.0.0.1:8000` | OpenAI-compatible base, without `/v1` |
+| `LLM_DOCKER_ENDPOINT` | `http://host.docker.internal:8000/v1` | Same server from the Cognee container |
 | `LLM_API_KEY` | empty | Bearer token for the local server |
 | `DISTILL_MODEL` / `--model` | Qwen3.6-35B-A3B MLX alias | Must match `/v1/models` exactly |
 | `DISABLE_THINKING` | `true` | Sends `chat_template_kwargs.enable_thinking=false`; disable for endpoints that reject extensions |

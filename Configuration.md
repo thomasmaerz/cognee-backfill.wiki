@@ -9,6 +9,7 @@ The connector has no third-party Python dependencies.
 | `LLM_BASE_URL` | `http://127.0.0.1:8000` | OpenAI-compatible base, without `/v1` |
 | `LLM_API_KEY` | empty | Bearer token for the local server |
 | `DISTILL_MODEL` / `--model` | Qwen3.6-35B-A3B MLX alias | Must match `/v1/models` exactly |
+| `DISABLE_THINKING` | `true` | Sends `chat_template_kwargs.enable_thinking=false`; disable for endpoints that reject extensions |
 | `COGNEE_API_URL` | `http://localhost:8010` | Host-side Cognee API |
 | `OPENCODE_DB` | `~/.local/share/opencode/opencode.db` | Source SQLite path |
 | `--dataset` | `opencode_kb` | Cognee destination dataset |

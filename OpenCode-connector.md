@@ -28,7 +28,9 @@ Because discovery occurs at process launch, sessions created later are not part 
 
 ## Transcript reconstruction
 
-Parts are ordered by message creation time and part creation time. Supported part types:
+Parts are joined to their parent message, labeled with the role from
+`message.data`, and ordered by message creation time and part creation time.
+Supported part types:
 
 | Type | Treatment |
 |---|---|

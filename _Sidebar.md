@@ -1,4 +1,4 @@
-**cognee-backfill**
+## cognee-backfill
 
 - [[Home]]
 - [[Architecture]]
@@ -11,5 +11,8 @@
 
 ---
 
-[Repository](https://github.com/thomasmaerz/cognee-backfill)
-[Issues](https://github.com/thomasmaerz/cognee-backfill/issues)
+**Project**
+
+- [Repository](https://github.com/thomasmaerz/cognee-backfill)
+- [README / quick start](https://github.com/thomasmaerz/cognee-backfill#quick-start)
+- [Issues](https://github.com/thomasmaerz/cognee-backfill/issues)

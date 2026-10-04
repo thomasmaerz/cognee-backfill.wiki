@@ -1,78 +1,150 @@
 # Architecture
 
-## Data flow
+The system has two independently resumable phases. Phase 1 converts noisy
+sessions into compact Markdown knowledge. Phase 2 lets Cognee turn that
+knowledge into graph, vector, and relational representations.
 
-```text
-source history (read-only)
-  -> connector extraction
-  -> transcript compaction + secret scrub
-  -> local LLM distillation
-  -> var/distilled/<source-id>.md
-  -> Cognee remember()
-  -> classify + chunk + graph extraction + summarize + embed
-  -> SQLite metadata + Kuzu graph + LanceDB vectors
-  -> recall / graph traversal / hybrid retrieval
+## End-to-end data flow
+
+```mermaid
+flowchart LR
+    subgraph sourceLayer[Source layer]
+        source[(Assistant history)]
+        adapter[Source connector]
+        source -->|read-only| adapter
+    end
+
+    subgraph phaseOne[Phase 1 - Distill]
+        normalize[Normalize roles<br/>and bound fields]
+        scrub[Scrub common<br/>secret formats]
+        sample[Head + tail<br/>session sampling]
+        llm[Local LLM]
+        gate{Durable<br/>knowledge?}
+        docs[(var/distilled<br/>Markdown)]
+        skip[Junk skipped]
+
+        normalize --> scrub --> sample --> llm --> gate
+        gate -->|Yes| docs
+        gate -->|No| skip
+    end
+
+    subgraph phaseTwo[Phase 2 - Remember]
+        remember[Cognee remember]
+        classify[Classify + chunk]
+        extract[Extract entities<br/>and relationships]
+        summarize[Summarize chunks]
+        embed[Generate embeddings]
+
+        remember --> classify --> extract --> summarize --> embed
+    end
+
+    subgraph storage[Durable memory]
+        metadata[(SQLite<br/>metadata)]
+        graph[(Kuzu<br/>graph)]
+        vectors[(LanceDB<br/>vectors)]
+    end
+
+    recall[Graph traversal<br/>and hybrid recall]
+
+    adapter --> normalize
+    docs --> remember
+    embed --> metadata
+    embed --> graph
+    embed --> vectors
+    metadata --> recall
+    graph --> recall
+    vectors --> recall
 ```
-
-The pipeline has two independent, resumable phases.
 
 ## Phase 1: distill
 
-The source connector reconstructs a session in chronological order. The current OpenCode connector reads the SQLite database through a URI with `mode=ro`.
+The source connector reconstructs a session in chronological order. The
+OpenCode connector opens SQLite with `mode=ro` and joins each content part to
+its parent message for role information.
 
-Before the LLM call:
+### Before the LLM
 
-1. Non-content events (`step-start`, `step-finish`) are discarded.
-2. Tool inputs and outputs are bounded to avoid log-dump domination.
-3. Common secret formats are replaced with redaction markers.
-4. Long sessions use head-and-tail sampling. The beginning usually explains the goal; the end usually contains the resolution.
-5. Sessions below a minimum substance threshold are skipped without an LLM call.
+1. Discard non-content lifecycle events such as `step-start` and `step-finish`.
+2. Bound text, reasoning hints, tool inputs, and tool output independently.
+3. Replace common credential formats with redaction markers.
+4. Sample long sessions from both ends: setup from the beginning, outcome from
+   the end.
+5. Skip sessions below a minimum substance threshold without an LLM call.
 
-The LLM returns a structured Markdown note containing only durable information. Exact `JUNK` output means the note is not worth storing. Accepted notes are written atomically enough for normal single-process operation to `var/distilled/<session-id>.md` before progress is marked `distilled`.
+### Distillation result
+
+The model returns a Markdown note containing only durable information. Exact
+`JUNK` means the session is not worth storing. Accepted notes are persisted to
+`var/distilled/<source-id>.md` before the source ID becomes `distilled` in
+`progress.json`.
 
 ## Phase 2: remember
 
-Persisted notes are submitted to Cognee with source metadata. Cognee then performs:
+Persisted notes are submitted to Cognee with source metadata. Cognee performs:
 
 1. document classification;
 2. chunking;
-3. structured entity and relationship extraction;
+3. schema-constrained entity and relationship extraction;
 4. chunk summarization;
 5. embedding generation;
 6. graph, vector, metadata, and provenance writes.
 
-The Docker stack uses embedded local stores:
+### Storage map
 
-| Concern | Backend |
-|---|---|
-| metadata / dataset registry | SQLite |
-| knowledge graph | Kuzu |
-| vectors | LanceDB |
-| durable container state | `cognee_storage` named volume |
+| Concern | Backend | Lifetime |
+|---|---|---|
+| Connector checkpoint | `progress.json` | Until verification / archive |
+| Distilled source notes | `var/distilled/` | Until verification / archive |
+| Dataset registry and metadata | SQLite | Cognee volume |
+| Knowledge graph | Kuzu | Cognee volume |
+| Vector index | LanceDB | Cognee volume |
+| Container persistence | `cognee_storage` named volume | Until `docker compose down -v` |
 
-## State machine
+## Resume state machine
 
-Each source ID has one entry in `progress.json`:
+```mermaid
+stateDiagram-v2
+    [*] --> absent
+    absent --> distilled: useful note written
+    absent --> skipped: exact JUNK / insufficient substance
+    absent --> error: distillation failure
+    error --> distilled: retry succeeds
+    error --> skipped: retry confirms junk
+    distilled --> remembered: Cognee accepts note
+    distilled --> remember_failed: submit fails
+    remember_failed --> remembered: retry succeeds
+    skipped --> [*]
+    remembered --> [*]
+```
 
 | Status | Meaning | Resume behavior |
 |---|---|---|
-| absent | never attempted | distill |
-| `error` | transient distillation failure | distill again |
-| `skipped` | confirmed junk | final |
-| `distilled` | note exists on disk | submit to Cognee |
-| `remember-failed` | submission failed | retry submission |
-| `remembered` | Cognee accepted the note | final |
+| absent | Never attempted | Distill |
+| `error` | Transient distillation failure | Distill again |
+| `skipped` | Confirmed junk | Final |
+| `distilled` | Note exists on disk | Submit to Cognee |
+| `remember-failed` | Submission failed | Retry submission |
+| `remembered` | Cognee accepted the note | Final |
 
-Cognee's own processing status tracks whether an accepted document completed graph/vector extraction.
+Cognee separately tracks whether each accepted document completed graph and
+vector processing.
 
 ## Failure boundaries
 
-- **Process killed during distillation:** at worst the current session repeats.
-- **Process killed after note write:** note is reloaded and submitted on restart.
-- **HTTP timeout after submission:** `remember-failed` is retried. Cognee content hashes provide a degree of duplicate protection, but operators should inspect ambiguous failures.
-- **Cognee container recreation:** named volume preserves the knowledge base.
-- **Source database changes during a run:** the session list is a launch-time snapshot. Live capture or a later incremental run handles new sessions.
+| Failure | Recovery |
+|---|---|
+| Process killed during distillation | At most the active session repeats |
+| Process killed after note write | Persisted note reloads on restart |
+| Submission fails | State becomes `remember-failed`; next run retries |
+| Cognee container recreated | Named volume preserves processed memory |
+| Source grows during the run | Later incremental run or live plugin captures additions |
 
-## Scale characteristics
+## Performance model
 
-Phase 1 is limited by LLM prefill/decode and can use several workers. Phase 2 is limited by structured LLM extraction; embeddings are usually a small fraction of wall time. Increasing concurrency beyond available GPU memory bandwidth can lower per-request speed without increasing aggregate throughput.
+Phase 1 is dominated by LLM prefill and decode and can use multiple workers.
+Phase 2 is dominated by schema-constrained LLM calls; embedding is usually a
+small share of wall time. Beyond the GPU's memory-bandwidth limit, more
+concurrency lowers per-request speed without increasing total throughput.
+
+Measure **completed sessions or documents per hour**, not one request's displayed
+tokens per second.

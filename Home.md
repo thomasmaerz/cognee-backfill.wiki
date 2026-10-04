@@ -1,31 +1,64 @@
+<div align="center">
+
 # cognee-backfill technical wiki
 
-`cognee-backfill` turns AI coding-assistant history into a compact, searchable Cognee knowledge graph. It is intentionally **distill-first**: raw transcripts are reduced to durable decisions, fixes, workflows, project context, and gotchas before graph or vector indexing.
+**Implementation and operations reference for the distill-first AI history pipeline.**
 
-## Documentation map
+[Repository](https://github.com/thomasmaerz/cognee-backfill) ·
+[Quick start](https://github.com/thomasmaerz/cognee-backfill#quick-start) ·
+[Issues](https://github.com/thomasmaerz/cognee-backfill/issues)
 
-| Page | Use it for |
+</div>
+
+---
+
+`cognee-backfill` turns coding-assistant history into a compact, searchable
+Cognee knowledge graph. It is intentionally **distill-first**: raw sessions
+become durable decisions, fixes, workflows, project context, and gotchas before
+graph or vector indexing.
+
+```mermaid
+flowchart LR
+    history[(Assistant history)]
+    connector[Read-only connector]
+    distill[Local LLM distillation]
+    notes[(Resumable notes)]
+    cognee[Cognee extraction]
+    memory[(Graph + vectors)]
+    recall[Agent recall]
+
+    history --> connector --> distill --> notes --> cognee --> memory --> recall
+```
+
+## Choose a guide
+
+| I need to... | Start here |
 |---|---|
-| [[Architecture]] | Pipeline stages, storage boundaries, and data flow |
-| [[Configuration]] | Local LLM, embedding, Cognee, UI, and connector settings |
-| [[Operations]] | Test, launch, monitor, pause, resume, verify, and clean up |
-| [[OpenCode connector]] | Supported schema and transcript reconstruction |
-| [[Adding a connector]] | Implementing new ingestion lines |
-| [[Thinking preamble]] | Running Qwen and other reasoning models safely |
-| [[Security and privacy]] | Source isolation, secret scrubbing, local-only posture |
+| Understand the two phases, stores, and failure boundaries | **[[Architecture]]** |
+| Configure models, embeddings, endpoints, or concurrency | **[[Configuration]]** |
+| Smoke-test, launch, monitor, pause, resume, or back up | **[[Operations]]** |
+| Understand how OpenCode sessions are reconstructed | **[[OpenCode connector]]** |
+| Add Claude Code, Cursor, Cline, or another source | **[[Adding a connector]]** |
+| Stop reasoning models from breaking JSON extraction | **[[Thinking preamble]]** |
+| Review source isolation, scrubbing, and retention | **[[Security and privacy]]** |
 
-## Design principles
+## System properties
 
-1. **Distill before indexing.** Raw transcript indexing is opt-in, never the default.
-2. **Keep source stores read-only.** Connectors observe history and never mutate it.
-3. **Persist before crossing boundaries.** Every accepted note reaches disk before Cognee submission.
-4. **Fail loudly.** Transient errors retry; only explicit model-confirmed junk is skipped.
-5. **Preserve operational evidence.** Exact paths, symbols, commands, and error strings survive distillation.
-6. **Run locally by default.** LLM, embeddings, graph, vectors, and metadata can all live on one workstation.
+| Property | What it means |
+|---|---|
+| **Distill first** | Raw transcript indexing is never the default |
+| **Read-only source** | Connectors observe history and do not mutate it |
+| **Resume safe** | Accepted notes reach disk before Cognee submission |
+| **Failure explicit** | Errors retry; only model-confirmed `JUNK` is skipped |
+| **Evidence preserving** | Exact paths, symbols, commands, and errors survive |
+| **Local first** | LLM, embeddings, graph, vectors, and metadata can stay local |
 
-## Current connector status
+## Connector status
 
-- **OpenCode:** supported (`session`, `message`, and `part` SQLite tables)
-- **Claude Code / Cursor / Cline / generic JSONL:** planned
-
-Repository: https://github.com/thomasmaerz/cognee-backfill
+| Source | Status | Format |
+|---|:---:|---|
+| OpenCode | ✅ Available | SQLite `session`, `message`, and `part` tables |
+| Claude Code | 🛠 Planned | Project JSONL |
+| Cursor / Windsurf | 🛠 Planned | Agent transcript exports |
+| Cline / Continue | 🛠 Planned | Extension storage / exports |
+| Generic JSONL | 🛠 Planned | Normalized external ETL |

@@ -22,29 +22,44 @@ python3 backfill.py --limit 3 --dataset kb_smoke \
 
 Review:
 
-1. `var/distilled/*.md` contains concise notes, not raw logs.
-2. Cognee processing status reaches completed.
-3. Recall returns a grounded answer.
-4. Container logs show no structured-output retries or rollback.
+1. `var/transcripts/*.md` contains the scrubbed model input.
+2. `var/distilled/*.md` contains concise notes, not raw logs.
+3. Cognee processing status reaches completed.
+4. Recall returns a grounded answer.
+5. Container logs show no structured-output retries or rollback.
 
 Delete the smoke dataset through `/api/v1/forget`, Swagger, or the UI before the real run.
 
 ## Launch
 
-```bash
-nohup python3 backfill.py --dataset knowledge_base \
-  > backfill.log 2>&1 < /dev/null &
-echo $! > backfill.pid
+On macOS, use the launchd user service rather than an interactive shell or
+`nohup` process:
 
-nohup ./monitor.sh >/dev/null 2>&1 < /dev/null &
-echo $! > monitor.pid
+```bash
+chmod +x service/*.sh
+./service/install-launchd.sh
+```
+
+The generated LaunchAgent:
+
+- starts on login and immediately after installation;
+- starts the Cognee container and waits for `/health`;
+- resumes persisted distillation artifacts;
+- retries nonzero exits after a five-minute throttle;
+- does not restart after a successful full run.
+
+For Linux or manual execution:
+
+```bash
+python3 backfill.py --dataset knowledge_base --improve
 ```
 
 ## Monitor
 
 ```bash
-tail -f backfill.log
-tail -n 30 monitor.log
+launchctl print gui/$(id -u)/com.thomasmaerz.cognee-backfill
+tail -f var/log/backfill.out.log
+tail -f var/log/backfill.err.log
 
 python3 - <<'PY'
 import json
@@ -54,7 +69,7 @@ print(Counter(v["status"] for v in p.values()), len(p))
 PY
 ```
 
-For phase 2, inspect dataset status:
+For phase 3, inspect dataset status:
 
 ```bash
 curl -s http://localhost:8010/api/v1/datasets
@@ -64,11 +79,15 @@ curl -s http://localhost:8010/api/v1/datasets/<dataset-id>/processing-status
 ## Pause and resume
 
 ```bash
-kill "$(cat backfill.pid)"
-# Later: run the identical launch command.
+launchctl kill SIGTERM gui/$(id -u)/com.thomasmaerz.cognee-backfill
+# Resume immediately:
+launchctl kickstart -k gui/$(id -u)/com.thomasmaerz.cognee-backfill
 ```
 
-Resume is lossless because accepted notes already exist in `var/distilled/`. `progress.json` alone is not sufficient; back up both together.
+Resume is lossless because model inputs and accepted notes exist on disk.
+Cognee content hashes make Add idempotent, and Cognify skips data items whose
+pipeline status is already complete. Back up `progress.json`,
+`var/transcripts/`, and `var/distilled/` together.
 
 ## Review or reparse skipped sessions
 
@@ -83,12 +102,15 @@ Re-evaluate only skipped sessions:
 python3 backfill.py --dataset knowledge_base --reparse-skipped
 ```
 
-Re-distill all non-remembered sessions after a major prompt-policy change:
+Re-distill all retained sessions after a major prompt-policy change:
 
 ```bash
 DISTILL_PROMPT_VERSION=work-history-v3 \
-  python3 backfill.py --dataset knowledge_base --reparse-all
+  python3 backfill.py --dataset knowledge_base_v3 --reparse-all
 ```
+
+`--reparse-all` is refused when the target dataset already contains data.
+Use a new dataset as shown, or explicitly delete the old dataset first.
 
 ## Finish
 
@@ -107,7 +129,7 @@ Spot-check at least ten questions against the source history. Prefer questions w
 Connector checkpoint:
 
 ```bash
-tar -czf connector-checkpoint.tgz progress.json var/distilled/
+tar -czf connector-checkpoint.tgz progress.json var/transcripts/ var/distilled/
 ```
 
 Cognee knowledge base:
@@ -123,7 +145,13 @@ Stop writers or accept a crash-consistent rather than transaction-consistent vol
 
 ## Cleanup
 
-- Keep `var/distilled/` until ingestion and recall verification pass.
-- After successful backup, it may be archived or deleted; Cognee retains its own processed document text and graph/vector state.
+- Keep `var/transcripts/` and `var/distilled/` until ingestion and recall verification pass.
+- After successful backup, they may be archived; keeping them makes future audits and rebuilds independent of the Cognee volume.
 - Delete test datasets explicitly. They are intentionally not garbage-collected.
 - `docker compose down` preserves the named volume. `docker compose down -v` destroys the knowledge base.
+
+To remove the service without deleting its state:
+
+```bash
+./service/uninstall-launchd.sh
+```

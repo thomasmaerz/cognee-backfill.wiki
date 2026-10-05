@@ -15,6 +15,9 @@ The connector has no third-party Python dependencies.
 | `OPENCODE_DB` | `~/.local/share/opencode/opencode.db` | Source SQLite path |
 | `--dataset` | `opencode_kb` | Cognee destination dataset |
 | `--concurrency` | `4` | Parallel distillation requests |
+| `--add-batch-size` | `100` | Documents per idempotent Add request |
+| `--data-per-batch` | `4` | Documents concurrently processed by the single Cognify run |
+| `--chunks-per-batch` | `12` | Chunks per graph-extraction task batch |
 | `--limit`, `--offset` | unset | Smoke tests or manual sharding |
 
 Legacy `OMLX_URL` and `OMLX_API_KEY` are accepted as fallbacks.
@@ -67,7 +70,9 @@ See [[Thinking preamble]] for why this is a correctness requirement, not cosmeti
 
 ## Concurrency guidance
 
-Start at four distill workers. Measure completed sessions per hour rather than the UI's single-stream tokens/second.
+Start at four distill workers and four Cognify documents in flight. Measure
+completed sessions or documents per hour rather than the UI's single-stream
+tokens/second.
 
 - Reduce workers when interactive workloads share the same GPU or latency rises continuously.
 - Increase carefully when GPU utilization is low and memory pressure is stable.
@@ -76,6 +81,7 @@ Start at four distill workers. Measure completed sessions per hour rather than t
 ## Persistence
 
 - `var/distilled/`: accepted distillation output, required for connector resume.
-- `progress.json`: source state machine.
+- `var/transcripts/`: normalized, scrubbed model input for audit.
+- `progress.json`: distillation state only; Cognee owns ingestion state.
 - `cognee_storage`: Docker named volume containing the knowledge base.
-- `backfill.log`, `monitor.log`: bounded only by operator rotation; container logs are rotated by Compose.
+- `var/log/`: launchd stdout/stderr; container logs are rotated by Compose.

@@ -22,7 +22,11 @@ No source table is created, altered, vacuumed, or indexed.
 
 ## Session discovery
 
-Sessions are grouped by `session.id`, ordered newest-first, and annotated with message counts. `--limit` and `--offset` apply after ordering.
+Sessions are grouped by `session.id`, ordered oldest-first by
+`(time_created, id)`, and annotated with message counts. `--limit` and
+`--offset` apply after ordering. Oldest-first is an operational policy, not a
+Cognee requirement: a partial run remains a coherent historical prefix while
+timestamps in the notes carry the actual event time.
 
 Because discovery occurs at process launch, sessions created later are not part of that run. Run the connector again or use Cognee's live OpenCode plugin for ongoing capture.
 
@@ -71,9 +75,24 @@ Expected Markdown sections are `What Was Worked On`, `Outcome / Current State`,
 Exact `JUNK` is reserved for empty handshakes, availability checks, or sessions
 with no meaningful subject, activity, finding, artifact, or outcome.
 
+The model input is persisted before inference. The resulting note receives a
+deterministic provenance header containing source, session ID, start time, and
+project directory. This keeps the generated note auditable without indexing
+the much larger transcript directly.
+
+## Why not index transcripts directly?
+
+The direct path was tested end to end. Conversation-only transcripts were 4.2x
+larger, took 3.2x longer to Cognify, and answered only 3 of 8 factual checks
+fully correctly versus 8 of 8 for distilled notes. Including tool activity
+made Cognify roughly 38x slower. Distillation is therefore session-level
+aggregation across prompts, tool evidence, failures, and outcomes rather than
+cosmetic rewriting. The source database and `var/transcripts/` remain available
+for verification.
+
 ## Known limits
 
-- No incremental timestamp watermark yet; resume keys by immutable session ID.
-- Session edits after `remembered` are not reprocessed automatically.
+- No incremental timestamp watermark yet; distillation resume keys by immutable session ID.
+- Session edits after a note is distilled are not detected automatically.
 - Regex scrubbing is defense-in-depth, not a complete DLP system.
 - Attachments and image content are not reconstructed.
